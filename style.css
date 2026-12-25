@@ -125,7 +125,21 @@ input[aria-invalid="true"] { border-color: var(--error); }
   font-weight: 600;
 }
 
-.add { width: 100%; margin: 0.9rem 0; border-style: dashed; color: var(--action); border-color: var(--action); }
+.adders { display: flex; gap: 0.5rem; margin-top: 0.9rem; }
+.add { flex: 1; border-style: dashed; color: var(--action); border-color: var(--action); }
+label.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-width: 1.5px;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+label.add input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
+label.add:focus-within { outline: 3px solid var(--action); outline-offset: 2px; }
+.link { width: 100%; margin-bottom: 0.5rem; border: 0; background: none; color: var(--action); text-decoration: underline; }
 .service { display: flex; align-items: center; justify-content: space-between; }
 .percent input { width: 5rem; text-align: right; }
 
@@ -140,6 +154,34 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .hint { min-height: 1.4em; margin: 0.75rem 0 0.5rem; font-weight: 600; }
 .actions { display: flex; gap: 0.5rem; }
 .primary { flex: 1; border-color: var(--action); background: var(--action); color: #fff; }
+
+/* Окно фото чека */
+dialog {
+  width: min(30rem, 100% - 1.5rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  color: inherit;
+}
+dialog::backdrop { background: rgb(27 38 80 / 0.55); }
+h2 { margin: 0 0 0.5rem; font-size: 1.25rem; line-height: 1.2; }
+dialog .actions { position: sticky; bottom: -1rem; margin: 0.75rem -1rem -1rem; padding: 0.75rem 1rem 1rem; background: #fff; }
+.summary { padding: 0.6rem 0.75rem; border-radius: 0.5rem; background: var(--alert); font-weight: 600; }
+.summary.match { background: #d3f2d6; }
+#scan-items li { padding: 0.75rem 0; border-bottom: 1.5px dashed var(--line); }
+#scan-items li.doubtful { margin: 0 -0.5rem; padding-inline: 0.5rem; background: var(--alert); }
+.row .count { width: 3.5rem; text-align: center; }
+#scan-free { margin-top: 0.5rem; }
+textarea {
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.5rem;
+  color: inherit;
+  font: inherit;
+}
 
 @media (prefers-reduced-motion: reduce) {
   button:active { transform: none; }

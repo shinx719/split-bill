@@ -27,7 +27,11 @@
 
     <section class="receipt" aria-label="Чек">
       <ul id="items"></ul>
-      <button id="add-item" class="add" type="button">+ Позиция</button>
+      <div class="adders">
+        <label class="add"><input id="photo" type="file" accept="image/*">Фото чека</label>
+        <button id="add-item" class="add" type="button">+ Позиция</button>
+      </div>
+      <button id="paste" class="link" type="button">Вставить текст чека</button>
 
       <label class="service">
         <span>Обслуживание</span>
@@ -46,5 +50,35 @@
       <button id="reset" type="button">Новый чек</button>
     </div>
   </main>
+
+  <dialog id="scan" aria-label="Позиции из чека">
+    <div data-step="progress">
+      <h2 id="scan-status" role="status">Готовлю фото</h2>
+      <p>В первый раз скачается около 7 МБ. Фото остаётся на телефоне.</p>
+      <div class="actions"><button type="button" data-close>Отмена</button></div>
+    </div>
+    <div data-step="review" hidden>
+      <p id="scan-summary" class="summary" role="status"></p>
+      <ul id="scan-items"></ul>
+      <p id="scan-free" hidden></p>
+      <div class="actions">
+        <button id="scan-add" class="primary" type="button">Добавить в чек</button>
+        <button type="button" data-close>Отмена</button>
+      </div>
+    </div>
+    <div data-step="text" hidden>
+      <h2>Текст чека</h2>
+      <p>Скопируй текст с фото средствами телефона и вставь сюда. Каждая позиция должна быть на своей строке.</p>
+      <textarea id="receipt-text" rows="8" aria-label="Текст чека"></textarea>
+      <div class="actions">
+        <button id="parse-text" class="primary" type="button">Найти позиции</button>
+        <button type="button" data-close>Отмена</button>
+      </div>
+    </div>
+    <div data-step="error" hidden>
+      <p id="scan-error" role="alert"></p>
+      <div class="actions"><button type="button" data-close>Понятно</button></div>
+    </div>
+  </dialog>
 </body>
 </html>

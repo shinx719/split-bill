@@ -1,4 +1,6 @@
 import { parsePrice, parsePercent, calculate, formatMoney } from './calc.js';
+import { el, button } from './dom.js';
+import { initScan } from './scan-ui.js';
 
 const STORAGE_KEY = 'split-bill:v1';
 const MAX_QTY = 99;
@@ -46,18 +48,6 @@ function save() {
 }
 
 /* ---------- Экран ---------- */
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
-
-function button(text, label, onclick) {
-  const node = el('button', { type: 'button', textContent: text, onclick });
-  if (label) node.setAttribute('aria-label', label);
-  return node;
-}
 
 function paint(node, person) {
   node.style.setProperty('--person', COLORS[person.color % COLORS.length]);
@@ -227,6 +217,13 @@ function addItem() {
   itemViews.at(-1).name.focus();
 }
 
+// Позиции с фото встают после введённых; пустые строки-заготовки больше не нужны.
+function addScannedItems(scanned) {
+  state.items = state.items.filter((item) => item.name.trim() || item.price.trim());
+  state.items.push(...scanned.map((item) => ({ ...item, id: newId(), who: [] })));
+  render();
+}
+
 function removeItem(item) {
   state.items = state.items.filter((other) => other !== item);
   render();
@@ -268,6 +265,7 @@ $('add-item').onclick = addItem;
 $('service').oninput = (event) => { state.service = event.target.value; refresh(); };
 $('share').onclick = share;
 $('reset').onclick = reset;
+initScan(addScannedItems);
 
 render();
 
