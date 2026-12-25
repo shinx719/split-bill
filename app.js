@@ -26,17 +26,36 @@ function load() {
       color: Number.isInteger(color) ? color : 0,
     }));
     const known = new Set(people.map((person) => person.id));
-    const items = saved.items.map(({ id, name, price, qty, who }) => ({
+    const items = saved.items.map(({ id, name, price, qty, who }) => limitPortions({
       id: String(id),
       name: String(name),
       price: String(price),
       qty: Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY ? qty : 1,
-      who: [...new Set(who)].filter((personId) => known.has(personId)),
+      who: who.filter((personId) => known.has(personId)),
     }));
     return { people, items, service: String(saved.service) };
   } catch {
     return empty;
   }
+}
+
+// item.who — список порций: кто взял 2 штуки, записан в нём дважды.
+function portions(item, person) {
+  return item.who.filter((id) => id === person.id).length;
+}
+
+function setPortions(item, person, count) {
+  item.who = [...item.who.filter((id) => id !== person.id), ...Array(count).fill(person.id)];
+}
+
+// Одному человеку не может достаться больше штук, чем есть в позиции.
+function limitPortions(item) {
+  const seen = new Map();
+  item.who = item.who.filter((id) => {
+    seen.set(id, (seen.get(id) ?? 0) + 1);
+    return seen.get(id) <= item.qty;
+  });
+  return item;
 }
 
 function save() {
@@ -80,20 +99,22 @@ function createItemView(item) {
   price.onkeydown = (event) => { if (event.key === 'Enter') addItem(); };
 
   const qty = el('output');
-  const changeQty = (delta) => { item.qty += delta; refresh(); };
+  const changeQty = (delta) => { item.qty += delta; limitPortions(item); refresh(); };
   const less = button('−', 'Меньше', () => changeQty(-1));
   const more = button('+', 'Больше', () => changeQty(1));
 
-  const chips = state.people.map((person) => ({
-    person,
-    node: paint(button(person.name, '', () => {
-      item.who = item.who.includes(person.id)
-        ? item.who.filter((id) => id !== person.id)
-        : [...item.who, person.id];
-      refresh();
-    }), person),
-  }));
-  const isAll = () => item.who.length === state.people.length;
+  const chips = state.people.map((person) => {
+    const change = (count) => { setPortions(item, person, count); refresh(); };
+    const toggle = button(person.name, '', () => change(portions(item, person) ? 0 : 1));
+    const fewer = button('−', `${person.name}: меньше`, () => {
+      change(portions(item, person) - 1);
+      if (fewer.hidden) toggle.focus();
+    });
+    const extra = button('+', `${person.name}: больше`, () => change(portions(item, person) + 1));
+    const node = paint(el('span', { className: 'chip' }, fewer, toggle, extra), person);
+    return { person, node, toggle, fewer, extra };
+  });
+  const isAll = () => state.people.every((person) => portions(item, person) === 1);
   const all = button('Все', '', () => {
     item.who = isAll() ? [] : state.people.map((person) => person.id);
     refresh();
@@ -117,15 +138,26 @@ function createItemView(item) {
     qty.textContent = `×${item.qty}`;
     less.disabled = item.qty <= 1;
     more.disabled = item.qty >= MAX_QTY;
-    for (const { person, node } of chips) node.setAttribute('aria-pressed', String(item.who.includes(person.id)));
+    for (const { person, node, toggle, fewer, extra } of chips) {
+      const count = portions(item, person);
+      node.classList.toggle('on', count > 0);
+      toggle.setAttribute('aria-pressed', String(count > 0));
+      toggle.textContent = count && item.qty > 1 ? `${person.name} ${count}` : person.name;
+      fewer.hidden = extra.hidden = !count || item.qty === 1;
+      extra.disabled = count >= item.qty;
+    }
     all.setAttribute('aria-pressed', String(isAll()));
 
     cut.replaceChildren(...state.people
       .filter((person) => item.who.includes(person.id))
-      .map((person) => paint(el('i'), person)));
+      .map((person) => {
+        const part = paint(el('i'), person);
+        part.style.flexGrow = portions(item, person);
+        return part;
+      }));
     cut.hidden = !item.who.length;
 
-    note.classList.toggle('warn', Boolean(cost) && !item.who.length);
+    note.classList.toggle('warn', Boolean(cost) && (!item.who.length || portionsMismatch(item)));
     note.textContent = noteText(item, cost);
     note.hidden = !note.textContent;
   }
@@ -137,8 +169,21 @@ function noteText(item, cost) {
   if (!cost) return item.price.trim() ? 'Цена — число больше нуля, например 1500 или 99,50' : '';
   if (!item.who.length) return state.people.length ? 'Отметь, кто это заказал' : 'Добавь людей вверху';
   const sum = item.qty > 1 ? `Всего ${formatMoney(cost)}` : '';
-  const share = item.who.length > 1 ? `по ${formatMoney(Math.round(cost / item.who.length))}` : '';
+  const shareOf = (count) => formatMoney(Math.round((cost * count) / item.who.length));
+  const eaters = state.people.filter((person) => portions(item, person));
+  if (eaters.some((person) => portions(item, person) > 1)) {
+    const shares = eaters.map((person) => `${person.name} ${shareOf(portions(item, person))}`).join(', ');
+    return portionsMismatch(item)
+      ? `Отмечено ${item.who.length} шт. из ${item.qty}. Пока так: ${shares}`
+      : `${sum}: ${shares}`;
+  }
+  const share = item.who.length > 1 ? `по ${shareOf(1)}` : '';
   return [sum, share].filter(Boolean).join(', ');
+}
+
+// По одной отметке на человека — это «поровну», считать штуки незачем.
+function portionsMismatch(item) {
+  return new Set(item.who).size < item.who.length && item.who.length !== item.qty;
 }
 
 function summarize() {

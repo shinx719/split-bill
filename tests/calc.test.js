@@ -91,3 +91,9 @@ test('формат суммы', () => {
   assert.equal(formatMoney(33305), '333,05');
   assert.equal(formatMoney(123456700), '1\u00a0234\u00a0567');
 });
+
+test('разное количество штук: у кого две порции, тот платит вдвое больше', () => {
+  const r = calculate({ people: people('a', 'b', 'v'), items: [item(220, ['a', 'b', 'a'], 3)], service: 0 });
+  assert.deepEqual(r.perPerson, { a: 44000, b: 22000, v: 0 });
+  assert.equal(r.total, 66000);
+});

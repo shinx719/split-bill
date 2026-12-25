@@ -100,16 +100,27 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .qty output { min-width: 2.2rem; text-align: center; font-variant-numeric: tabular-nums; }
 
 .who { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
-.who button {
+.who > button, .chip {
   max-width: 100%;
+  border: 1.5px solid var(--person, var(--ink));
+  border-radius: 22px;
+  background: #fff;
+  color: var(--person, var(--ink));
+}
+.who > button[aria-pressed="true"], .chip.on { background: var(--person, var(--ink)); color: #fff; }
+.chip { display: inline-flex; overflow: hidden; }
+.chip button {
+  min-width: 44px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 22px;
-  border-color: var(--person, var(--ink));
-  color: var(--person, var(--ink));
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
-.who button[aria-pressed="true"] { background: var(--person, var(--ink)); color: #fff; }
+.chip button:first-child, .chip button:last-child { flex: none; padding: 0; font-size: 1.25rem; }
+.chip button:not([hidden]) + button { padding-inline: 0.25rem; }
+.chip button:focus-visible { outline-offset: -5px; outline-color: currentColor; }
 
 /* Полоска, разрезанная на доли */
 .cut { display: flex; gap: 3px; height: 10px; margin-top: 0.7rem; }
