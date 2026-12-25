@@ -1,0 +1,274 @@
+import { parsePrice, parsePercent, calculate, formatMoney } from './calc.js';
+
+const STORAGE_KEY = 'split-bill:v1';
+const MAX_QTY = 99;
+// На каждом цвете читается белый текст.
+const COLORS = ['#c2255c', '#1864ab', '#2a7a34', '#a34700', '#6741d9', '#0b7285', '#8a5a00', '#9c36b5', '#495057', '#c92a2a'];
+
+const $ = (id) => document.getElementById(id);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+const state = load();
+let itemViews = [];
+
+/* ---------- Сохранение ---------- */
+
+function load() {
+  const empty = { people: [], items: [], service: '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved) return empty;
+    const people = saved.people.map(({ id, name, color }) => ({
+      id: String(id),
+      name: String(name),
+      color: Number.isInteger(color) ? color : 0,
+    }));
+    const known = new Set(people.map((person) => person.id));
+    const items = saved.items.map(({ id, name, price, qty, who }) => ({
+      id: String(id),
+      name: String(name),
+      price: String(price),
+      qty: Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY ? qty : 1,
+      who: [...new Set(who)].filter((personId) => known.has(personId)),
+    }));
+    return { people, items, service: String(saved.service) };
+  } catch {
+    return empty;
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Приватный режим или нет места: чек продолжает работать до закрытия.
+  }
+}
+
+/* ---------- Экран ---------- */
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function button(text, label, onclick) {
+  const node = el('button', { type: 'button', textContent: text, onclick });
+  if (label) node.setAttribute('aria-label', label);
+  return node;
+}
+
+function paint(node, person) {
+  node.style.setProperty('--person', COLORS[person.color % COLORS.length]);
+  return node;
+}
+
+// Полная перерисовка нужна, только когда меняется состав людей или позиций.
+function render() {
+  $('people').replaceChildren(...state.people.map((person) => paint(
+    el('li', {},
+      el('span', { textContent: person.name }),
+      button('×', `Убрать: ${person.name}`, () => removePerson(person))),
+    person)));
+  itemViews = state.items.map(createItemView);
+  $('items').replaceChildren(...itemViews.map((view) => view.root));
+  $('service').value = state.service;
+  refresh();
+}
+
+function createItemView(item) {
+  const name = el('input', { className: 'name', value: item.name, placeholder: 'Что заказали', maxLength: 40, autocomplete: 'off', enterKeyHint: 'next' });
+  name.setAttribute('aria-label', 'Название');
+  name.oninput = () => { item.name = name.value; refresh(); };
+
+  const price = el('input', { className: 'price', value: item.price, placeholder: 'Цена за 1', inputMode: 'decimal', maxLength: 13, autocomplete: 'off', enterKeyHint: 'next' });
+  price.setAttribute('aria-label', 'Цена за штуку');
+  price.oninput = () => { item.price = price.value; refresh(); };
+
+  name.onkeydown = (event) => { if (event.key === 'Enter') price.focus(); };
+  price.onkeydown = (event) => { if (event.key === 'Enter') addItem(); };
+
+  const qty = el('output');
+  const changeQty = (delta) => { item.qty += delta; refresh(); };
+  const less = button('−', 'Меньше', () => changeQty(-1));
+  const more = button('+', 'Больше', () => changeQty(1));
+
+  const chips = state.people.map((person) => ({
+    person,
+    node: paint(button(person.name, '', () => {
+      item.who = item.who.includes(person.id)
+        ? item.who.filter((id) => id !== person.id)
+        : [...item.who, person.id];
+      refresh();
+    }), person),
+  }));
+  const isAll = () => item.who.length === state.people.length;
+  const all = button('Все', '', () => {
+    item.who = isAll() ? [] : state.people.map((person) => person.id);
+    refresh();
+  });
+  const who = el('div', { className: 'who', hidden: !state.people.length }, ...chips.map((chip) => chip.node), all);
+  who.setAttribute('role', 'group');
+  who.setAttribute('aria-label', 'Кто платит');
+
+  const cut = el('div', { className: 'cut' });
+  const note = el('p', { className: 'note' });
+
+  const root = el('li', {},
+    el('div', { className: 'row' }, name, Object.assign(button('×', 'Удалить позицию', () => removeItem(item)), { className: 'icon' })),
+    el('div', { className: 'row' }, el('div', { className: 'qty' }, less, qty, more), price),
+    who, cut, note);
+
+  function update() {
+    const value = parsePrice(item.price);
+    const cost = value && value * item.qty;
+    price.setAttribute('aria-invalid', String(value === null && item.price.trim() !== ''));
+    qty.textContent = `×${item.qty}`;
+    less.disabled = item.qty <= 1;
+    more.disabled = item.qty >= MAX_QTY;
+    for (const { person, node } of chips) node.setAttribute('aria-pressed', String(item.who.includes(person.id)));
+    all.setAttribute('aria-pressed', String(isAll()));
+
+    cut.replaceChildren(...state.people
+      .filter((person) => item.who.includes(person.id))
+      .map((person) => paint(el('i'), person)));
+    cut.hidden = !item.who.length;
+
+    note.classList.toggle('warn', Boolean(cost) && !item.who.length);
+    note.textContent = noteText(item, cost);
+    note.hidden = !note.textContent;
+  }
+
+  return { root, name, update };
+}
+
+function noteText(item, cost) {
+  if (!cost) return item.price.trim() ? 'Цена — число больше нуля, например 1500 или 99,50' : '';
+  if (!item.who.length) return state.people.length ? 'Отметь, кто это заказал' : 'Добавь людей вверху';
+  const sum = item.qty > 1 ? `Всего ${formatMoney(cost)}` : '';
+  const share = item.who.length > 1 ? `по ${formatMoney(Math.round(cost / item.who.length))}` : '';
+  return [sum, share].filter(Boolean).join(', ');
+}
+
+function summarize() {
+  // Полностью пустая строка — это просто ещё не заполненная позиция.
+  const filled = state.items.filter((item) => item.name.trim() || item.price.trim());
+  const priced = filled
+    .map((item) => ({ price: parsePrice(item.price), qty: item.qty, who: item.who }))
+    .filter((item) => item.price !== null);
+  const service = parsePercent(state.service);
+  const result = calculate({ people: state.people, items: priced, service: service ?? 0 });
+
+  let problem = '';
+  if (!state.people.length) problem = 'Добавь людей, между которыми делим';
+  else if (!filled.length) problem = 'Добавь позиции из чека';
+  else if (priced.length < filled.length) problem = 'Проверь цены: не у всех позиций они указаны';
+  else if (result.unassigned) problem = 'Отметь людей у каждой позиции';
+  else if (service === null) problem = 'Проверь процент за обслуживание';
+  return { ...result, service, problem };
+}
+
+function refresh() {
+  save();
+  for (const view of itemViews) view.update();
+
+  const { perPerson, total, unassigned, service, problem } = summarize();
+  $('service').setAttribute('aria-invalid', String(service === null));
+  $('service-error').hidden = service !== null;
+  $('totals').replaceChildren(...state.people.map((person) => paint(
+    el('li', {},
+      el('span', { textContent: person.name }),
+      el('span', { textContent: formatMoney(perPerson[person.id]) })),
+    person)));
+  $('total').textContent = formatMoney(total);
+  $('unassigned').hidden = !unassigned;
+  $('unassigned').textContent = `Не распределено: ${formatMoney(unassigned)}`;
+  $('hint').textContent = problem;
+  $('share').disabled = Boolean(problem);
+}
+
+/* ---------- Действия ---------- */
+
+function showPersonError(text) {
+  $('person-error').textContent = text;
+  $('person-error').hidden = !text;
+}
+
+function addPerson(event) {
+  event.preventDefault();
+  const input = $('person-name');
+  const name = input.value.trim();
+  if (!name) return;
+  if (state.people.some((person) => person.name.toLowerCase() === name.toLowerCase())) {
+    showPersonError(`${name} уже есть, добавь букву фамилии`);
+    return;
+  }
+  const used = new Set(state.people.map((person) => person.color));
+  const free = COLORS.findIndex((_, index) => !used.has(index));
+  state.people.push({ id: newId(), name, color: free === -1 ? state.people.length % COLORS.length : free });
+  input.value = '';
+  showPersonError('');
+  render();
+  input.focus();
+}
+
+function removePerson(person) {
+  const marked = state.items.some((item) => item.who.includes(person.id));
+  if (marked && !confirm(`Убрать ${person.name}? Отметки в позициях тоже снимутся.`)) return;
+  state.people = state.people.filter((other) => other !== person);
+  for (const item of state.items) item.who = item.who.filter((id) => id !== person.id);
+  render();
+}
+
+function addItem() {
+  state.items.push({ id: newId(), name: '', price: '', qty: 1, who: [] });
+  render();
+  itemViews.at(-1).name.focus();
+}
+
+function removeItem(item) {
+  state.items = state.items.filter((other) => other !== item);
+  render();
+  $('add-item').focus();
+}
+
+async function share() {
+  const { perPerson, total } = summarize();
+  const lines = state.people
+    .filter((person) => perPerson[person.id] > 0)
+    .map((person) => `${person.name} — ${formatMoney(perPerson[person.id])}`);
+  const text = [...lines, `Итого — ${formatMoney(total)}`].join('\n');
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    $('hint').textContent = 'Итог скопирован, вставь его в чат';
+  } catch {
+    prompt('Скопируй итог', text);
+  }
+}
+
+function reset() {
+  if (state.items.length && !confirm('Начать новый чек? Позиции удалятся, люди останутся.')) return;
+  state.items = [];
+  addItem();
+}
+
+$('person-form').onsubmit = addPerson;
+$('person-name').oninput = () => showPersonError('');
+$('add-item').onclick = addItem;
+$('service').oninput = (event) => { state.service = event.target.value; refresh(); };
+$('share').onclick = share;
+$('reset').onclick = reset;
+
+render();
+
+navigator.serviceWorker?.register('sw.js').catch((error) => console.warn('Офлайн-режим недоступен', error));

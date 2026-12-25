@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c9d8f8">
+  <meta name="description" content="Делит чек между людьми по позициям">
+  <title>Делим чек</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Делим чек</h1>
+
+    <section class="people" aria-label="Люди">
+      <ul id="people"></ul>
+      <form id="person-form">
+        <input id="person-name" aria-label="Имя" placeholder="Имя" maxlength="20" autocomplete="off" enterkeyhint="done">
+        <button type="submit">Добавить</button>
+      </form>
+      <p id="person-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <section class="receipt" aria-label="Чек">
+      <ul id="items"></ul>
+      <button id="add-item" class="add" type="button">+ Позиция</button>
+
+      <label class="service">
+        <span>Обслуживание</span>
+        <span class="percent"><input id="service" inputmode="decimal" placeholder="0" maxlength="5" autocomplete="off"> %</span>
+      </label>
+      <p id="service-error" class="error" hidden>Процент должен быть от 0 до 100</p>
+
+      <ul id="totals"></ul>
+      <p class="total"><span>Итого</span><strong id="total">0</strong></p>
+      <p id="unassigned" class="unassigned" hidden></p>
+    </section>
+
+    <p id="hint" class="hint" role="status"></p>
+    <div class="actions">
+      <button id="share" class="primary" type="button">Отправить</button>
+      <button id="reset" type="button">Новый чек</button>
+    </div>
+  </main>
+</body>
+</html>
